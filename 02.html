@@ -508,7 +508,9 @@ int main() {
 
         <h2>常见安装坑与排查</h2>
 
-        <p>说一个真实的故事。2021年一个朋友买了块RTX 3090，兴冲冲装好驱动，跑 <code>nvidia-smi</code> 正常识别。然后装CUDA 11.4 Toolkit，一切顺利。写了一个简单的"Hello GPU" kernel，编译通过。运行——"<strong>No CUDA-capable device is detected</strong>"。他当时整个人都懵了：刚买的显卡，难道坏了？折腾了三个小时，最后发现问题出在：<strong>驱动和Toolkit版本不匹配</strong>。他通过Ubuntu的apt自动装的是470系列驱动（支持CUDA 11.4），但他自己手动装了CUDA 12.0的Toolkit。驱动不认识12.0生成的PTX指令，直接说"没有CUDA设备"——其实设备好好的，是驱动和编译器之间"语言不通"。</p>
+        <p>我们来设想一个场景（<strong>教学示意</strong>，非真实项目记录）：一块能正常跑 <code>nvidia-smi</code> 的消费级显卡，用发行版的包管理器装好了驱动（比如 470 系列），随后又在 <code>/usr/local</code> 下手动装了更新的 Toolkit（比如 12.x）。写一个简单的 "Hello GPU" kernel，编译通过，运行却报 "<strong>No CUDA-capable device is detected</strong>"。第一反应往往是"显卡坏了"，但真正的原因通常是：<strong>驱动和 Toolkit 版本不匹配</strong>。驱动只认到某个 CUDA 版本，无法加载新 Toolkit 生成的目标代码/PTX，于是对外表现为"没有可用设备"——设备本身好好的，是驱动和编译器之间"语言不通"。</p>
+
+        <p>这类问题有官方口径可查：CUDA Toolkit 的每个版本都有对应的最低驱动版本要求，写在 NVIDIA 的 CUDA Toolkit Release Notes 兼容性表里；查询工具可用 NVIDIA 官方的 CUDA Compatibility 页面与 <code>cudaCompatibility</code> 说明。判断口诀是：<strong>Toolkit 版本不能高于驱动支持的版本</strong>，反过来（新驱动跑旧 Toolkit）一般是允许的。上述版本号只是举例，实际以官方兼容性表为准。</p>
 
         <div class="warning">
             <strong>排查清单：</strong> 如果你遇到"no CUDA-capable device"或其他环境问题，按以下顺序检查：<br>
