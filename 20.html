@@ -590,7 +590,7 @@ int main() {
         <p><strong>模型并行</strong>把模型的不同层放在不同GPU上——比如Transformer的前6层在GPU 0，后6层在GPU 1。问题是GPU 0算的时候GPU 1在空等，GPU利用不充分。流水线并行在模型并行的基础上引入了micro-batch——把一个大batch切成多个小batch流水线式地送入。这样每张GPU都在持续工作而不是空闲等待。</p>
 
         <div class="warning">
-            <strong>真实的踩坑故事：</strong> 我们团队曾经在一台DGX A100（8张GPU）上训练一个推荐模型。训练一直很稳定，但隔几天就会出现一次loss spike，然后模型发散。排查了数据、学习率、梯度裁剪……所有常见的原因都排除了。后来我们加了详细的日志，发现每次loss spike都伴随着cudaSetDevice的调用。最终定位到：代码中有一个预处理线程在某个罕见路径下没有调用cudaSetDevice，导致它默认使用了device 0，而device 0的主训练线程正好在做forward——两个线程同时往同一张GPU上提交kernel，产生了干扰。这个bug的修复只有一行代码：在预处理线程的开头加上 <code>cudaSetDevice(local_rank)</code>。一个无声的bug，两个星期的排查。多GPU编程中，每一行看起来"多余"的设备管理代码，背后都是前人踩过的坑。
+            <strong>教学示意：设备指针不是线程局部的。</strong> 设想一个多卡训练程序（教学示意，非真实项目记录）：主训练线程在 GPU 1 上跑 forward，另有一个预处理线程在某个罕见分支里忘了先调 <code>cudaSetDevice</code>，于是它在 CUDA 运行时里的“当前设备”默认停在 device 0。如果两个线程共享同一份上下文，那么预处理线程提交的 kernel 就可能落到错误的卡上，或者与主线程的 stream 发生意外的顺序与依赖耦合——表现出来的往往不是报错，而是偶发的数据错乱或 loss 异常；这类问题极难复现，也极难通过看代码发现。避免它的办法不是等到出事再查，而是把它变成纪律：每个会发起 CUDA 调用的线程在开头显式调用 <code>cudaSetDevice(local_rank)</code>，并且同一张卡上的不同线程用各自的 stream / 事件做同步，而不是隐式依赖默认 stream。
         </div>
 
         <p>好了，多GPU编程的内容就讲到这里。我们学习了硬件拓扑、P2P访问、NCCL通信和三种并行模式。下一章，我们要讨论一个完全不同的思路——<strong>动态并行（Dynamic Parallelism）</strong>。如果让GPU自己决定什么时候启动新内核，会发生什么有趣的事情呢？第21章见。</p>
