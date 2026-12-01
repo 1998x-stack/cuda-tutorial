@@ -371,7 +371,7 @@ int main() {
                 </tr>
                 <tr>
                     <td>设备端launch延迟</td>
-                    <td>~15-30 微秒（比host端略高）</td>
+                    <td>~15-30 微秒（教学示意，量级估值）</td>
                     <td>如果child kernel执行时间很短，launch overhead占比会非常大</td>
                 </tr>
                 <tr>
@@ -458,7 +458,7 @@ int main() {
         <p>实际工程中，有一个不错的经验法则是：如果一个算法能用CUDA Graph或host端循环实现，优先用它们；只有当计算核心是树或图的<strong>自适应遍历</strong>时，才考虑动态并行。</p>
 
         <div class="warning">
-            <strong>真实的踩坑故事：</strong> 我曾经在一个四叉树粒子模拟项目中试用动态并行。四叉树的遍历和更新是核心算法——每帧需要根据粒子位置重建树结构。我用动态并行实现了kernel内的递归树遍历，代码很美——不到30行，逻辑一目了然。跑出来的结果呢？比CPU上做work scheduling + host端启动kernel的方案<strong>慢了2倍</strong>。瓶颈在哪？Profiling发现，树遍历过程中大量节点只有几十个粒子，对应的child kernel执行时间只有2-3微秒，但每次launch overhead就要15微秒。最终方案反而回到了"CPU遍历树，把足够大的子树打包成任务，一次性launch到GPU"这个土办法。这个故事告诉我们：动态并行虽然"优雅"，但在性能敏感的生产代码中，<strong>CPU端的work scheduling往往更可控、更高效</strong>。GPU最擅长的是"同质化的大规模计算"，而不是"频繁启动微任务"。
+            <strong>教学示意：小粒度 child kernel 为什么会吃亏。</strong> 设想一个四叉树粒子模拟（教学示意，非真实项目记录）：每帧根据粒子位置重建树，再用动态并行在 kernel 内递归遍历。代码确实更短、更贴近算法描述，但树的下层节点往往只含少量粒子，对应的 child kernel 可能只有微秒级的有效工作；而设备端 launch 本身有固定开销（具体数值随架构与驱动版本变化，以官方文档与自测为准）。一旦单次 kernel 的有效工作小于 launch 开销加上 parent 的同步等待，加速就被吞掉。这类场景里常见做法是回到"CPU 遍历树，把足够大的子树打包成任务、一次性 launch 到 GPU"的 work scheduling。结论不是"动态并行不好"，而是：<strong>GPU 擅长同质化的大规模计算，不擅长频繁启动微任务</strong>；而 CPU 端的 work scheduling 在负载不均衡时往往更可控。
         </div>
 
         <p>动态并行是一个有趣的特性，但它的使用场景比很多人想象的要窄。在现代CUDA编程中，它的地位逐渐被其他工具（Cooperative Groups、CUDA Graph）所补充甚至取代。不过理解这个模型仍然很重要——它反映了GPU编程从"CPU集权"到"GPU自治"的一种思路演变。</p>
@@ -470,7 +470,7 @@ int main() {
         <ul>
           <li>NVIDIA《CUDA C++ Programming Guide》——Dynamic Parallelism（设备端 <code>cudaDeviceSynchronize</code>、嵌套深度与 launch 限制）：<a href="https://docs.nvidia.com/cuda/cuda-c-programming-guide/">docs.nvidia.com/cuda/cuda-c-programming-guide</a>。</li>
           <li>CUDA Programming Guide 中 Dynamic Parallelism 的 “Device-Side Launch” 与注意事项一节。</li>
-          <li>文中 24 层嵌套深度、15–30 µs 设备端 launch 开销、粒子模拟“慢 2 倍”等来自一次具体项目与文档量级，属教学示意。</li>
+          <li>文中 24 层嵌套深度上限与 15–30 µs 设备端 launch 开销为文档量级估值，仅用于说明数量关系，属教学示意；请以对应版本的 Programming Guide 与实机自测为准。</li>
         </ul>
       </section>
       </article>
