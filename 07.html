@@ -274,7 +274,7 @@ __global__ void fixed_sync(float *data, int n) {
 <figcaption>屏障必须位于<strong>所有线程都可达</strong>的位置（教学示意）。把条件判断和屏障解耦，是避免这类死锁最直接的办法。</figcaption>
 </figure>
 
-        <p>真实的故事：有一次我写了一个卷积 kernel，用共享内存缓存输入数据，在加载后加了一个 <code>__syncthreads()</code>——但它被放在 <code>if (tid &lt; need_padding)</code> 的条件分支里。用 256 线程的 block 测试时一切正常；换成 512 线程——内核直接死锁。排查了一整天，直到有人提醒：“你这个 <code>__syncthreads</code> 是不是跑偏了？” 把它移出条件分支，一切正常。从那以后我养成了一个习惯：<strong>写 <code>__syncthreads</code> 前先确认所有线程都能到达这里</strong>。</p>
+        <p>设想一个场景（<strong>教学示意</strong>，非真实项目记录）：一个用共享内存缓存输入数据的卷积 kernel，加载数据后需要一次 <code>__syncthreads()</code>；但这个屏障被写在了 <code>if (tid &lt; need_padding)</code> 的条件分支里。用 256 线程的 block 测试时一切正常；换成 512 线程——内核直接死锁。原因是 CUDA 的屏障要求<strong>块内所有未退出线程都到达同一个屏障才算过关</strong>：条件不成立的线程直接跳过了屏障，而进入分支的线程就在屏障上永远等不到它们。把屏障移出条件分支（改成“该做填充的做填充，不该做的空转但都到达屏障”）就正常了。所以请养一个习惯：<strong>写 <code>__syncthreads</code> 前先确认块内所有会执行的线程都能到达这里</strong>。</p>
 
 <div class="widget">
 <h3>动手：屏障安全自检</h3>
