@@ -615,7 +615,7 @@ __syncthreads();  // 然后继续...（也不对！已经return的线程不会�
         <ul>
           <li>compute-sanitizer 用户手册（memcheck / racecheck / initcheck 工具）：<a href="https://docs.nvidia.com/compute-sanitizer/ComputeSanitizer/index.html">docs.nvidia.com/compute-sanitizer</a>。</li>
           <li>CUDA C++ Best Practices Guide（合并访问、共享内存 bank、异步执行与流）：<a href="https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/">docs.nvidia.com/cuda/cuda-c-best-practices-guide</a>。</li>
-          <li>本章五个案例的性能数字（3%→82%、27倍、稳定 21µs、48%、g=gcd(N,32)）均为案例叙述的教学示意，用于说明诊断思路，非标准化基准测试结果。</li>
+          <li>本章五个案例都是<strong>教学示意场景</strong>：其中引用的带宽利用率、耗时变化与加速倍数（如 3% → 82% 量级、block 大小与死锁的对应关系）只用来说明“看哪个指标、下什么结论”的诊断思路，不是本仓重算的基准测试结果，也不是某个真实项目的记录。确定性结论只有 <code>bank = addr/4 mod 32</code> 推出的冲突重数 <code>g = gcd(N, 32)</code>，以及 <code>__syncthreads()</code> 要求块内所有未退出线程到达屏障这两条。</li>
         </ul>
       </section>
       </article>
