@@ -89,7 +89,7 @@ button:hover{background:var(--accent);color:#fff}
 <li><a href="#pipeline">04 · 七步内存流程</a></li>
 <li><a href="#errors">05 · 错误检查</a></li>
 <li><a href="#compile">06 · 编译与运行流程</a></li>
-<li><a href="#pitfalls">07 · 一个关于方向的教训</a></li>
+<li><a href="#pitfalls">07 · 一个关于方向的陷阱</a></li>
 <li><a href="#refs">08 · 参考文献</a></li>
 </ol>
 <details>
@@ -387,7 +387,7 @@ int main() {
 <section id="errors" aria-labelledby="errors-h">
 <h2 id="errors-h">05 · 错误检查</h2>
 
-        <p>初学 CUDA 时最容易犯、后果也最严重的错误，是<strong>从不检查错误</strong>。CUDA API 大多返回 <code>cudaError_t</code>，但很多人（包括当年的我）直接忽略返回值——毕竟 CPU 编程里不检查 malloc 的人也很多。</p>
+        <p>初学 CUDA 时最容易犯、后果也最严重的错误，是<strong>从不检查错误</strong>。CUDA API 大多返回 <code>cudaError_t</code>，但很多人（包括不少有经验的人）直接忽略返回值——毕竟 CPU 编程里不检查 malloc 的人也很多。</p>
 
         <p>但GPU编程不一样。一个错误可能发生在调用之后的任意时刻（因为kernel是异步启动的），如果不显式检查，你很可能在错误发生很久之后才从"奇怪的结果"中发现问题。最好的习惯是：<strong>每次CUDA调用都检查错误</strong>。下面是一个通用的错误检查宏：</p>
 
@@ -481,13 +481,13 @@ nvcc -gencode arch=compute_80,code=sm_80 \
 </section>
 
 <section id="pitfalls" aria-labelledby="pitfalls-h">
-<h2 id="pitfalls-h">07 · 一个关于方向的教训</h2>
+<h2 id="pitfalls-h">07 · 一个关于方向的陷阱</h2>
 
-        <p>我的第一个CUDA程序就是一个向量加法。当时漏写了第三个参数 <code>cudaMemcpyHostToDevice</code>——实际写成了 <code>cudaMemcpy(d_a, h_a, bytes, cudaMemcpyDeviceToHost)</code>，也就是把拷贝方向搞反了。更糟的是，我没有检查返回值。结果：程序不崩、不报错，但输出结果全部是 0。</p>
+        <p>设想一个场景（<strong>教学示意</strong>，非真实项目记录）：一段向量加法程序，<code>cudaMemcpy</code> 的第四个参数被错写成了方向相反的那个枚举值——本该是 <code>cudaMemcpyHostToDevice</code>，却写成了 <code>cudaMemcpyDeviceToHost</code>。更糟的是，这个调用的返回值没被检查。</p>
 
-        <p>我花了整整一个下午去检查kernel逻辑、检查索引计算、检查线程数量——就是没想到去检查 <code>cudaMemcpy</code> 的方向。最后是一个同事路过看了一眼代码，说了一句："你这数据拷贝方向是不是反了？" 改完，结果正确。</p>
+        <p>结果很阴险：程序不崩、不报错，但输出结果全部是 0。这时候本能的反应是去查 kernel 逻辑、查索引计算、查线程数量，而恰恰不会想到去查拷贝方向——因为代码“能跑完”给人一种“API 调用成功了”的错觉。把方向改对之后，结果立刻正确。</p>
 
-        <p>这个教训我至今记忆犹新：<strong>初学者碰到的 CUDA 错误，绝大多数出在 Host-Device 数据管理上，而不是内核逻辑本身</strong>（这是教学经验总结，并非正式统计）。从那以后我养成了两个习惯：一是永远用 CUDA_CHECK 宏包裹每个 API 调用；二是在写任何 CUDA 程序时，先让程序跑通“最小正确性验证”（比如打印前几个元素的值），再做任何优化。</p>
+        <p>这个陷阱值得记住的地方不是“粗心”，而是：<strong>初学者碰到的 CUDA 错误，绝大多数出在 Host-Device 数据管理上，而不是内核逻辑本身</strong>（这是教学经验总结，并非正式统计）。所以请养成两个习惯：一是永远用 CUDA_CHECK 宏包裹每个 API 调用；二是在写任何 CUDA 程序时，先让程序跑通“最小正确性验证”（比如打印前几个元素的值），再做任何优化。</p>
 
         <div class="note warn">
             <strong>永远不要假设数据已经在Device上了。</strong> 这是一个经典的思维陷阱：你刚做了一次 <code>cudaMemcpy</code> 把数据拷到了Device，但在下次kernel启动前，Host端的代码又修改了Host上的数据——然后你想当然地以为Device上的数据还是最新的。不是的。Host和Device是两个独立的内存空间，修改一端不会自动同步到另一端。如果记不清当前数据在哪一端，用 <code>cudaMemcpy</code> 显式同步一次。
