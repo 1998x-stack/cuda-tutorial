@@ -241,9 +241,9 @@ math { font-size:1.08em; }
           <p class="dek">GPU 上的 bug 往往诡异：偶发的、换卡就好的、加了 printf 就正常的。这一章把五个最典型的踩坑案例拆成“症状 → 诊断 → 修复 → 教训”四步，给出可复用的诊断路径。</p>
         </header>
 
-        <p>大家好，我是你们的讲师。有句话说得好：<strong>读别人的bug报告，比自己踩坑快十倍</strong>。在CUDA编程中尤其如此——因为GPU上的bug往往非常诡异：有时候是"偶尔出现"的随机错误，有时候是"换个显卡就消失"的环境差异，有时候是"不加printf就正常"的Heisenbug。写CUDA代码这么久，我可以肯定地告诉你：每一个CUDA开发者都有一份"血泪史"。</p>
+        <p>大家好，我是你们的讲师。有句话说得好：<strong>读别人的 bug 报告，比自己踩坑快十倍</strong>。在 CUDA 编程中尤其如此——因为 GPU 上的 bug 往往非常诡异：有时候是“偶尔出现”的随机错误，有时候是“换个显卡就消失”的环境差异，有时候是“不加 printf 就正常”的 Heisenbug。</p>
 
-        <p>这一章，我整理了五个最典型、最隐蔽、也最有教育意义的CUDA踩坑案例。每个案例都包含症状、诊断过程和解决方案。读完之后你会惊讶地发现：这些bug很多在知情人看来"一目了然"，但在当时的场景下，每个坑都卡了开发者好几天甚至好几周。这些经验，就是你的防弹衣。</p>
+        <p>这一章我把五个最典型、最隐蔽的 CUDA 坑拆成“症状 → 诊断 → 修复 → 教训”四步来讲。需要先说清楚一点：<strong>下面五个都是教学示意场景</strong>——每个场景的现像、指标写法和修复手段都是技术上成立的组合，但并非某个真实项目的记录，也不是标准化基准测试。我们要学的是诊断路径：拿到什么症状、看哪个指标、下什么结论。学会这条路径，你就能把它套到你自己的代码上。</p>
 
         <h2>案例1——非合并访问性能灾难</h2>
 
@@ -324,7 +324,7 @@ __global__ void update_position_soa(float* x, float* vx, int n, float dt) {
     }
 }</code></pre>
 
-        <p><strong>效果：</strong> 带宽利用率从3%飙升到82%，内核速度提升了27倍。同步修改host端的数据生成代码即可。每次看到这样的对比，我都忍不住感叹：<strong>内存访问模式对性能的影响，远远被大多数初学者低估了。</strong></p>
+        <p><strong>效果（教学示意）：</strong> 设想中带宽利用率从 3% 回到 82% 量级，内核速度提升一个数量级——具体倍数取决于 stride 大小与访存紧致度，不宜当成固定基准值。同步修改 host 端的数据生成代码即可。每次看到这样的对比，我都忍不住感叹：<strong>内存访问模式对性能的影响，远远被大多数初学者低估了。</strong></p>
 
         <div class="highlight">
             <strong>关键教训：</strong> 如果数据在显存中的排列方式和线程的访问方式不匹配，再多花哨的优化技巧也救不了你。在写任何CUDA内核之前，先问自己一个问题："warp中的32个线程，它们访问的内存地址是连续的吗？" 如果答案是"否"，优先想办法改成连续的，再考虑其他优化。
@@ -395,7 +395,7 @@ float val = shared[threadIdx.x][threadIdx.y];  // 现在不同行的偏移量差
 // bank stride = 132 / 4 = 33, 33 % 32 = 1
 // 完美！顺序访问bank，无冲突</code></pre>
 
-        <p><strong>效果：</strong> bank conflict完全消除（指标降至0），内核执行时间稳定在21微秒，波动消失。</p>
+        <p><strong>效果（教学示意）：</strong> bank conflict 完全消除（指标降至 0），内核执行时间不再随运行而大幅波动。这里值得记住的是<em>定性</em>结论而不是某个具体的微秒数：padding 破坏了“同一列线程落到同一 bank”的地址规律。</p>
 
         <div class="tip">
             <strong>小技巧：</strong> 在共享内存声明时，养成在最后一维多加几个元素的习惯。比如 <code>__shared__ float data[M][N+P]</code> 中P取1-3即可。这几乎不会增加共享内存使用量，但能有效避免 <code>N % 32 == 0</code> 时的完美striding冲突。
@@ -403,7 +403,7 @@ float val = shared[threadIdx.x][threadIdx.y];  // 现在不同行的偏移量差
 
         <h2>案例3——默认流悄悄串行化</h2>
 
-        <p><strong>症状：</strong> 写了两个独立的内核，分别放在两个不同的CUDA流中执行，期望它们能重叠运行（overlap），达到2倍的吞吐提升。实际测量发现：总耗时基本和单流一样——重叠完全没有发生。</p>
+        <p><strong>症状：</strong> 写了两个独立的内核，分别放在两个不同的CUDA流中执行，期望它们能重叠运行（overlap），但从 Nsight Systems 的时间线看：总耗时基本和单流一样——重叠完全没有发生。</p>
 
         <p><strong>诊断过程：</strong> 代码看起来完全正确：</p>
 
@@ -432,7 +432,7 @@ kernel_a&lt;&lt;&lt;grid, block, 0, s1&gt;&gt;&gt;(d_a, N);
 kernel_b&lt;&lt;&lt;grid, block, 0, s2&gt;&gt;&gt;(d_b, N);
 // 如果需要保序，在s1上用cudaStreamWaitEvent创建依赖关系</code></pre>
 
-        <p><strong>效果：</strong> 两个内核顺利重叠，总耗时降低48%，接近理论2倍加速。</p>
+        <p><strong>效果（教学示意）：</strong> 两个内核顺利重叠，总耗时明显下降；能重叠多少取决于两者各自的资源占用（SM、寄存器、共享内存），并不会天然达到 2 倍。</p>
 
         <div class="warning">
             <strong>血的教训：</strong> 很多CUDA开发者（包括我）都踩过默认流的坑。默认流是一个"隐形的同步点"——你甚至可能没意识到它在那里。最佳实践是：一旦开始使用CUDA Stream，就<strong>不要使用任何默认流上的操作</strong>。所有 <code>cudaMemcpy</code> 都改用 <code>cudaMemcpyAsync</code>，所有内核launch都指定流参数。如果你想让程序更安全，可以用 <code>cudaStreamCreateWithFlags</code> 创建非阻塞流。
@@ -442,7 +442,7 @@ kernel_b&lt;&lt;&lt;grid, block, 0, s2&gt;&gt;&gt;(d_b, N);
 
         <p><strong>症状：</strong> 一个看起来完全正确的图像处理内核，在特定输入尺寸下输出中出现随机的NaN（Not a Number）。换了输入数据位置不同，重启程序后有时消失，有时出现在不同的像素位置。典型的"幽灵bug"。</p>
 
-        <p><strong>诊断过程：</strong> 第一反应是"数据越界了"——检查所有边界条件，没问题。第二反应是"kernel写越界了"——仔细检查索引计算，还是没问题。折腾了两天后，用 <code>compute-sanitizer</code> 跑了以下命令：</p>
+        <p><strong>诊断过程：</strong> 第一反应是"数据越界了"——检查所有边界条件，没问题。第二反应是"kernel写越界了"——仔细检查索引计算，还是没问题。这两个方向都排除之后，用 <code>compute-sanitizer</code> 跑了以下命令：</p>
 
         <pre><code># 用compute-sanitizer检测未初始化数据访问
 compute-sanitizer --tool memcheck ./my_app
@@ -482,7 +482,7 @@ __global__ void process_pixel_kernel(float* output, int width, int height) {
     // ...
 }</code></pre>
 
-        <p><strong>效果：</strong> NaN消失了。多花的时间是在排查上——定位这个bug用了2天，修复只用了2分钟。这也正是 <code>compute-sanitizer</code> 如此重要的原因：它可以把几天的排查工作压缩到几秒。</p>
+        <p><strong>效果：</strong> NaN 消失。这个案例真正的教训在于成本结构：这类 bug 的<em>修复</em>往往只有一行，<em>定位</em>却可能耗掉好几天——因为症状（NaN）离原因（一处没被写入的临时数组）隔了很远。这也正是 <code>compute-sanitizer</code> 重要的原因：它把“猜哪里越界”换成一份确定的读写记录。</p>
 
         <div class="highlight">
             <strong>习惯养成：</strong> 在自己的开发流程中加入"在任何 <code>compute-sanitizer</code> 检查通过之前，绝不认为kernel是正确的"这条纪律。这个简单的习惯可以帮助你在未来省下无数debug时间。
@@ -520,7 +520,7 @@ if (someCondition) {
     // 另一部分执行这里——但如果分支条件不一致，就死锁了
 }</code></pre>
 
-        <p>在我们的实际案例中，问题更为隐蔽——是外层调用者传入的block size和数据大小不匹配，导致一部分线程在早期就return了，但 <code>__syncthreads()</code> 期望所有线程都到达。当block size为128时，n=200 > 128，所有线程都参与计算，恰好没事。但block size=256时，线程200-255在if中被跳过，然后遇到 <code>__syncthreads()</code> —— 死锁。</p>
+        <p>一个更隐蔽的变体（同样属教学示意）：外层调用者传入的 block size 与数据大小不匹配，一部分线程在早期就 <code>return</code> 了，而 <code>__syncthreads()</code> 要求到达的线程数不齐。当 block size 为 128、n = 200 时，所有线程都参与计算，恰好没事；但 block size 改成 256 时，线程 200–255 在 <code>if</code> 中被跳过，于是剩下的线程在 <code>__syncthreads()</code> 上永远等不到它们——死锁。</p>
 
         <p><strong>修复方案：</strong> 重构代码，确保 <code>__syncthreads()</code> 要么在所有无条件的路径中，要么用 <code>__syncwarp()</code> 替代：</p>
 
@@ -604,11 +604,11 @@ __syncthreads();  // 然后继续...（也不对！已经return的线程不会�
             <strong>调试心法：</strong> 面对一个奇怪的CUDA bug时，不要直接扎进代码细节。先问自己三个问题：(1) 这个bug是确定性的还是随机性的？(2) 改变数据规模或block大小时bug会消失吗？(3) 在CPU上能复现吗？这三个问题的答案能帮你缩小80%的排查范围。
         </div>
 
-        <p>顺便说一句，我在初学CUDA时犯过一个特别蠢的错误——把 <code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code> 中的grid和block参数写反了。结果kernel运行倒是运行了，但只覆盖了数据的一小部分。我花了整整一天用Nsight Compute看各种指标，试图理解"为什么这个kernel只改了一点点数据"——直到另一个同事扫了一眼代码说："哥们，你的grid和block写反了。" 所以有时候，最简单的错误藏得最深。<strong>写CUDA代码时，每敲一个 <code>&lt;&lt;&lt;&gt;&gt;&gt;</code> 都下意识地确认一下grid和block的顺序</strong>——这个习惯能救你无数次。</p>
+        <p>最后再提一个几乎人人都会遇到一次的低级陷阱（教学示意）：<code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code> 中的 grid 和 block 参数写反。kernel 照样能跑完，不会报错，但只覆盖了数据的一小部分——输出里前一小段对、后面全是旧值。由于程序不崩，排查很容易跑偏到“为什么这个 kernel 只改了一点点数据”上，而不是去查 launch 配置。所以请养成习惯：<strong>每敲一个 <code>&lt;&lt;&lt;&gt;&gt;&gt;</code> 都下意识地确认一下 grid 和 block 的顺序</strong>，并用一个“输出元素数量/边界检查”把错误提早暴露。</p>
 
         <h2>下章预告：性能调优实战</h2>
 
-        <p>这一章我们看了五个真实bug的详细诊断过程——从非合并访问到 <code>__syncthreads()</code> 死锁。读别人的踩坑经验是最快的成长方式，但光说不练不行。下一章，我们要实战了——选两个最经典的CUDA算法（并行规约和矩阵乘法），从最naive的实现开始，一步步优化到极致。你会看到每一步优化到底带来了多少倍的加速，以及更重要的是：<strong>什么时候应该停止优化</strong>。</p>
+        <p>这一章我们看了五个典型案例的详细诊断过程——从非合并访问到 <code>__syncthreads()</code> 死锁。再过一遍套路比记住具体数字更有用，但光说不练不行。下一章，我们要实战了——选两个最经典的CUDA算法（并行规约和矩阵乘法），从最naive的实现开始，一步步优化到极致。你会看到每一步优化到底带来了多少倍的加速，以及更重要的是：<strong>什么时候应该停止优化</strong>。</p>
 
       <section id="refs" aria-labelledby="refs-h">
         <h2 id="refs-h">进一步阅读</h2>
